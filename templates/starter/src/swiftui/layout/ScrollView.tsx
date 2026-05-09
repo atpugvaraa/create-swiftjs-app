@@ -1,4 +1,5 @@
 import React from "react";
+import { motion } from "framer-motion";
 import { ViewProps } from "@/swiftui/types";
 
 export const ScrollView: React.FC<ViewProps> = ({
@@ -7,8 +8,8 @@ export const ScrollView: React.FC<ViewProps> = ({
   ...props
 }) => {
   return (
-    <div className={`overflow-y-auto flex flex-col ${className}`} {...props}>
+    <motion.div className={`overflow-y-auto flex flex-col ${className}`} {...props}>
       {children}
-    </div>
+    </motion.div>
   );
 };

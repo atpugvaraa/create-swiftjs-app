@@ -1,4 +1,5 @@
 import React, { CSSProperties, ReactElement } from "react";
+import { motion } from "framer-motion";
 import { ViewProps } from "@/swiftui/types";
 
 interface ZStackProps extends ViewProps {
@@ -45,12 +46,12 @@ export const ZStack: React.FC<ZStackProps> = ({
   });
 
   return (
-    <div
+    <motion.div
       className={`grid grid-cols-1 grid-rows-1 ${alignMap[alignment]} ${className}`}
       style={style}
       {...props}
     >
       {childrenWithPosition}
-    </div>
+    </motion.div>
   );
 };

@@ -1,4 +1,5 @@
 import React from "react";
+import { motion } from "framer-motion";
 import { ViewProps } from "@/swiftui/types";
 
 interface TextProps extends ViewProps {
@@ -23,12 +24,12 @@ export const Text: React.FC<TextProps> = ({
   };
 
   return (
-    <span
+    <motion.span
       className={`${fontMap[font]} ${className}`}
       style={{ color: color, ...style }}
       {...props}
     >
       {content}
-    </span>
+    </motion.span>
   );
 };

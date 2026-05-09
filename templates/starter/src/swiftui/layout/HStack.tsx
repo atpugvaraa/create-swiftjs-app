@@ -1,4 +1,5 @@
 import React, { CSSProperties } from "react";
+import { motion } from "framer-motion";
 import { ViewProps } from "@/swiftui/types";
 
 interface HStackProps extends ViewProps {
@@ -21,12 +22,12 @@ export const HStack: React.FC<HStackProps> = ({
   };
 
   return (
-    <div
+    <motion.div
       className={`flex flex-row ${alignMap[alignment]} ${className}`}
       style={{ gap: `${spacing}px`, ...style }}
       {...props}
     >
       {children}
-    </div>
+    </motion.div>
   );
 };
