@@ -1,62 +1,156 @@
 package generator
 
 import (
-	"embed"
+	"encoding/json"
 	"fmt"
-	"io/fs"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+
+	"github.com/atpugvaraa/create-swiftjs-app/internal/downloader"
+	"github.com/atpugvaraa/create-swiftjs-app/internal/extractor"
+	"github.com/atpugvaraa/create-swiftjs-app/internal/templates"
 )
 
-type Scaffolder struct {
-	Templates embed.FS
+func Generate(projectName string) error {
+	template := templates.Starter
+
+	tempArchive := "template.tar.gz"
+	tempDir := ".swiftjs-temp"
+
+	err := downloader.Download(template.URL, tempArchive)
+	if err != nil {
+		return err
+	}
+
+	defer os.Remove(tempArchive)
+	defer os.RemoveAll(tempDir)
+
+	err = extractor.Extract(tempArchive, tempDir)
+	if err != nil {
+		return err
+	}
+
+	rootDir, err := findExtractedRoot(tempDir)
+	if err != nil {
+		return err
+	}
+
+	templatePath := filepath.Join(rootDir, template.Path)
+
+	err = copyDir(templatePath, projectName)
+	if err != nil {
+		return err
+	}
+
+	err = updatePackageName(projectName)
+	if err != nil {
+		return err
+	}
+
+	err = installDependencies(projectName)
+	if err != nil {
+		return err
+	}
+
+	fmt.Println()
+	fmt.Println("SwiftJS app created successfully.")
+	fmt.Println()
+	fmt.Println("Next steps:")
+	fmt.Println("  cd", projectName)
+	fmt.Println("  bun dev")
+
+	return nil
 }
 
-// Create now accepts 'templateName' (e.g., "starter" or "barebones")
-func (s *Scaffolder) Create(destPath string, templateName string) error {
-	// 1. Verify the template exists in the binary
-	templateRoot := "templates/" + templateName
-	_, err := s.Templates.ReadDir(templateRoot)
+func findExtractedRoot(tempDir string) (string, error) {
+	entries, err := os.ReadDir(tempDir)
 	if err != nil {
-		return fmt.Errorf("template '%s' not found. Available: starter, barebones", templateName)
+		return "", err
 	}
 
-	// 2. Create the target directory
-	if err := os.MkdirAll(destPath, 0755); err != nil {
-		return fmt.Errorf("could not create directory: %w", err)
+	for _, entry := range entries {
+		if entry.IsDir() {
+			return filepath.Join(tempDir, entry.Name()), nil
+		}
 	}
 
-	// 3. Walk through the SPECIFIC template folder
-	return fs.WalkDir(s.Templates, templateRoot, func(path string, d fs.DirEntry, err error) error {
+	return "", fmt.Errorf("could not find extracted template root")
+}
+
+func copyDir(src string, dest string) error {
+	return filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
 
-		// Calculate relative path by stripping the template root
-		// e.g. "templates/starter/src/App.tsx" -> "src/App.tsx"
-		relPath, err := filepath.Rel(templateRoot, path)
+		relPath, err := filepath.Rel(src, path)
 		if err != nil {
 			return err
 		}
 
-		if relPath == "." {
-			return nil
+		targetPath := filepath.Join(dest, relPath)
+
+		if info.IsDir() {
+			return os.MkdirAll(targetPath, info.Mode())
 		}
 
-		// Determine target path on user's disk
-		target := filepath.Join(destPath, relPath)
-
-		if d.IsDir() {
-			return os.MkdirAll(target, 0755)
-		}
-
-		// Read and Write
-		content, err := s.Templates.ReadFile(path)
-		if err != nil {
-			return fmt.Errorf("failed to read embedded file: %w", err)
-		}
-
-		fmt.Printf("   📄 Creating %s...\n", relPath)
-		return os.WriteFile(target, content, 0644)
+		return copyFile(path, targetPath)
 	})
+}
+
+func copyFile(src string, dest string) error {
+	sourceFile, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer sourceFile.Close()
+
+	destFile, err := os.Create(dest)
+	if err != nil {
+		return err
+	}
+	defer destFile.Close()
+
+	_, err = io.Copy(destFile, sourceFile)
+
+	return err
+}
+
+func updatePackageName(projectName string) error {
+	packageJSONPath := filepath.Join(projectName, "package.json")
+
+	data, err := os.ReadFile(packageJSONPath)
+	if err != nil {
+		return err
+	}
+
+	var pkg map[string]interface{}
+
+	err = json.Unmarshal(data, &pkg)
+	if err != nil {
+		return err
+	}
+
+	pkg["name"] = projectName
+
+	updated, err := json.MarshalIndent(pkg, "", "  ")
+	if err != nil {
+		return err
+	}
+
+	return os.WriteFile(packageJSONPath, updated, 0644)
+}
+
+func installDependencies(projectName string) error {
+	fmt.Println("Installing dependencies...")
+
+	cmd := exec.Command("bun", "install")
+	cmd.Dir = projectName
+
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+
+	return cmd.Run()
 }
