@@ -10,14 +10,38 @@ import (
 
 	"github.com/atpugvaraa/create-swiftjs-app/internal/downloader"
 	"github.com/atpugvaraa/create-swiftjs-app/internal/extractor"
+	"github.com/atpugvaraa/create-swiftjs-app/internal/network"
 	"github.com/atpugvaraa/create-swiftjs-app/internal/templates"
 )
 
-func Generate(projectName string) error {
+// Version is set at build time via -ldflags
+var Version = "dev"
+
+func Generate(projectName string, templateVersion string) error {
+	owner := "atpugvaraa"
+	templateRepo := "swiftjs-templates"
+	runtimeRepo := "swiftjs-runtime-next"
+
 	template := templates.Starter
 
 	tempArchive := "template.tar.gz"
 	tempDir := ".swiftjs-temp"
+
+	// Resolve template version
+	resolvedTag := templateVersion
+	if resolvedTag == "" {
+		tag, err := network.FetchLatestTag(owner, templateRepo)
+		if err != nil {
+			fmt.Println("⚠️  Could not fetch latest tag from GitHub. Using backup URL.")
+			template.URL = template.BackupURL
+			resolvedTag = "v0.1.0" // fallback version for config
+		} else {
+			resolvedTag = tag
+			template.URL = "https://github.com/" + owner + "/" + templateRepo + "/archive/refs/tags/" + tag + ".tar.gz"
+		}
+	} else {
+		template.URL = "https://github.com/" + owner + "/" + templateRepo + "/archive/refs/tags/" + resolvedTag + ".tar.gz"
+	}
 
 	err := downloader.Download(template.URL, tempArchive)
 	if err != nil {
@@ -49,6 +73,19 @@ func Generate(projectName string) error {
 		return err
 	}
 
+	// Resolve runtime version for the config lockfile
+	runtimeTag, runtimeErr := network.FetchLatestTag(owner, runtimeRepo)
+	if runtimeErr != nil {
+		runtimeTag = "v0.1.0" // fallback
+	}
+
+	// Write swiftjs.config.json
+	err = writeConfig(projectName, resolvedTag, runtimeTag)
+	if err != nil {
+		fmt.Println("⚠️  Could not write swiftjs.config.json:", err)
+		// Non-fatal — the project still works without it
+	}
+
 	err = installDependencies(projectName)
 	if err != nil {
 		return err
@@ -62,6 +99,27 @@ func Generate(projectName string) error {
 	fmt.Println("  bun dev")
 
 	return nil
+}
+
+// writeConfig creates the swiftjs.config.json lockfile in the project root.
+// This file is read by `swiftjs run` to maintain version compatibility.
+func writeConfig(projectName string, templateTag string, runtimeTag string) error {
+	config := map[string]interface{}{
+		"name": filepath.Base(projectName),
+		"versions": map[string]string{
+			"template":           templateTag,
+			"runtime":            runtimeTag,
+			"create_swiftjs_app": Version,
+		},
+	}
+
+	data, err := json.MarshalIndent(config, "", "  ")
+	if err != nil {
+		return err
+	}
+
+	configPath := filepath.Join(projectName, "swiftjs.config.json")
+	return os.WriteFile(configPath, data, 0644)
 }
 
 func findExtractedRoot(tempDir string) (string, error) {

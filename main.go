@@ -12,7 +12,7 @@ func main() {
 
 	if len(args) < 3 {
 		fmt.Println("Usage:")
-		fmt.Println("  create-swiftjs-app new <project-name>")
+		fmt.Println("  create-swiftjs-app new <project-name> [--template-version <tag>]")
 		os.Exit(1)
 	}
 
@@ -21,7 +21,15 @@ func main() {
 
 	switch command {
 	case "new":
-		err := generator.Generate(projectName)
+		// Parse optional --template-version flag
+		templateVersion := ""
+		for i, arg := range args {
+			if arg == "--template-version" && i+1 < len(args) {
+				templateVersion = args[i+1]
+			}
+		}
+
+		err := generator.Generate(projectName, templateVersion)
 		if err != nil {
 			fmt.Println("Error:", err)
 			os.Exit(1)

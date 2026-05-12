@@ -1,1 +1,5 @@
 .DS_Store
+create-swiftjs-app
+.swiftjs-temp/
+template.tar.gz
+TestApp/
