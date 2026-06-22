@@ -210,5 +210,16 @@ func installDependencies(projectName string) error {
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 
-	return cmd.Run()
+	err := cmd.Run()
+	if err != nil {
+		return err
+	}
+
+	fmt.Println("Updating browser mappings...")
+	cmd2 := exec.Command("bunx", "update-browserslist-db@latest")
+	cmd2.Dir = projectName
+	cmd2.Stdout = os.Stdout
+	cmd2.Stderr = os.Stderr
+
+	return cmd2.Run()
 }
